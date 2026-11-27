@@ -224,9 +224,7 @@ export class CompletionSelect extends CompletionAbstract implements CompletionIn
         /* LIMIT */
         if (isInLimitClause) {
             return [
-                new vscode.CompletionItem('1', vscode.CompletionItemKind.Value),
-                new vscode.CompletionItem('10', vscode.CompletionItemKind.Value),
-                new vscode.CompletionItem('100', vscode.CompletionItemKind.Value)
+                new vscode.CompletionItem('1000000', vscode.CompletionItemKind.Value)
             ];
         }
 
