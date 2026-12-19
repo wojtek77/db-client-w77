@@ -505,10 +505,21 @@ export class RecentSqlFiles {
             quickPick.activeItems = [];
         }
 
-        // po zaznaczeniu checkboxa (klikiem lub spacją) podświetlenie samo wracało na inną pozycję - tu przenosimy je z powrotem na właśnie zaznaczoną pozycję
+        // poprzedni stan zaznaczenia (ścieżki plików) - pozwala wykryć, która pozycja faktycznie została zmieniona
+        let previousSelectedValues = new Set<string>();
+
+        // po zaznaczeniu/odznaczeniu checkboxa (klikiem lub spacją) podświetlenie samo wracało na inną pozycję - tu przenosimy je na pozycję, której stan właśnie się zmienił
         quickPick.onDidChangeSelection((selectedItems) => {
-            if (selectedItems.length > 0) {
-                quickPick.activeItems = [selectedItems[selectedItems.length - 1]]; // ostatnio zaznaczona pozycja, gdy zaznaczono kilka naraz
+            const currentSelectedValues = new Set(selectedItems.map(item => item.value));
+            const addedValues = selectedItems.filter(item => !previousSelectedValues.has(item.value)).map(item => item.value);
+            const removedValues = Array.from(previousSelectedValues).filter(value => !currentSelectedValues.has(value));
+            previousSelectedValues = currentSelectedValues;
+
+            // przy odznaczeniu fokus ma zostać na odznaczonej pozycji (a nie skakać na ostatnio zaznaczoną), przy zaznaczeniu - na dodanej
+            const changedValue = addedValues.length > 0 ? addedValues[addedValues.length - 1] : removedValues[removedValues.length - 1];
+            const changedItem = quickPick.items.find(item => item.value === changedValue);
+            if (changedItem) {
+                quickPick.activeItems = [changedItem];
             }
         });
 
