@@ -61,14 +61,14 @@ function showInputBoxWithAction(options: InputWithActionOptions): Promise<string
 }
 
 export class RecentSqlFiles {
-    
+
     private static instance: RecentSqlFiles;
     private static readonly FILE_NAME = 'recent_sql_files.json';
-    
+
     private sqlFiles = new Map<string, string>(); // klucz *.sql, wartość nazwa połączenia
     private lastSqlFile: string = ''; // poprawa wydajności, jeśli SQL jest uruchamiany wiele razy z tego samego pliku, nie ma przesunięcia na koniec listy w "sqlFiles"
-    
-    
+
+
     public static getInstance(context?: vscode.ExtensionContext): RecentSqlFiles {
         if (!this.instance) {
             if (!context) {
@@ -78,9 +78,9 @@ export class RecentSqlFiles {
         }
         return this.instance;
     }
-    
+
     private constructor(private context: vscode.ExtensionContext) {}
-    
+
     /**
      * Zwraca ścieżkę do katalogu, w którym zapisywany jest plik z listą ostatnich plików SQL.
      * Jeśli w ustawieniach "db-client.recentSqlFilesDir" podano własną ścieżkę, zostanie ona użyta,
@@ -98,12 +98,12 @@ export class RecentSqlFiles {
     }
 
     /**
-     * Zwraca pełną ścieżkę do pliku zapisu w folderze rozszerzenia
+     * Zwraca pełną ścieżkę do pliku zapisu w katalogu zapisu
      */
     private getStorageFilePath(): string {
         return path.join(this.getStorageDir(), RecentSqlFiles.FILE_NAME);
     }
-    
+
     /**
      * Odtwarza dane synchronicznie z pliku na dysku
      */
@@ -122,15 +122,15 @@ export class RecentSqlFiles {
             this.sqlFiles = new Map();
         }
     }
-    
+
     /**
-     * Gwarantowany, synchroniczny zapis danych na dysku podczas zamykania
+     * Synchroniczny zapis danych na dysku (wywoływany po każdej zmianie listy i przy zamykaniu)
      */
     public persist(): void {
         try {
             const storagePath = this.getStorageDir();
-            
-            // upewniamy się, że katalog globalStorageUri istnieje
+
+            // upewniamy się, że katalog zapisu istnieje
             if (!fs.existsSync(storagePath)) {
                 fs.mkdirSync(storagePath, { recursive: true });
             }
@@ -141,10 +141,10 @@ export class RecentSqlFiles {
             // blokujący zapis synchroniczny - VS Code nie ubije procesu przed zakończeniem zapisu
             fs.writeFileSync(filePath, dataToSave, 'utf-8');
         } catch (err) {
-            console.error('RecentSqlFiles: Critical write error in dispose:', err);
+            console.error('RecentSqlFiles: Error while saving state:', err);
         }
     }
-    
+
     public async getConnectionName(isOnlyUpdate = false, sqlFileOverride?: string) {
         // jeśli wywołujący przekazał konkretny plik, używamy go zamiast activeTextEditor w tym momencie
         // między uruchomieniem zapytania a tym wywołaniem może minąć czas (do 5s), a activeTextEditor mógłby już wskazywać na inny plik
@@ -162,20 +162,20 @@ export class RecentSqlFiles {
         }
         let connectionName = this.get(sqlFile);
         const configs = ConnectionManager.getInstance().getConfigs();
-        
+
         // trzeba sprawdzić, czy "connectionName" jest aktualne
         if (connectionName && !configs[connectionName]) {
             this.delete(sqlFile);
-            void this.persist();
+            this.persist();
             vscode.window.showWarningMessage(`Delete "${connectionName}" from list of SQL files`);
             connectionName = undefined;
         }
-        
+
         // gdy wywołanie jest z ConnectionManager i plik nie ma ustawionego połączenia, ustawiamy ostatnio używane połączenie DB (analogicznie jak w DBeaver)
         if (!isOnlyUpdate && !connectionName) {
             connectionName = ConnectionManager.getInstance().getCurrentNameConnection();
         }
-        
+
         if (isOnlyUpdate || !connectionName) { // jest tylko UPDATE lub od nowa jest ustawiane "connectionName"
             if (!connectionName && !isOnlyUpdate) { // wywołanie jest tylko od ConnectionManager, nie ma tu zmiany połączenia
                 const answer = await vscode.window.showInformationMessage(
@@ -186,7 +186,7 @@ export class RecentSqlFiles {
                     throw new Error("No DB connection selected");
                 }
             }
-            
+
             const defaultConnectionName = ConnectionManager.getInstance().getCurrentNameConnection();
             const quickPick = vscode.window.createQuickPick();
             quickPick.items = Object.keys(configs).map(name => ({
@@ -210,7 +210,7 @@ export class RecentSqlFiles {
                 throw new Error("No DB connection selected");
             }
             this.set(sqlFile, connectionName);
-            void this.persist();
+            this.persist();
         } else {
             if (sqlFile !== this.lastSqlFile) { // trzeba przesunąć plik na koniec listy
                 this.moveToEnd(sqlFile, connectionName);
@@ -218,17 +218,17 @@ export class RecentSqlFiles {
         }
         // aby poprawić wydajność i za każdym razem nie przesuwać pozycji na koniec listy
         this.lastSqlFile = sqlFile;
-        
+
         return connectionName;
     }
-    
+
     // zwraca kopię sqlFiles
     private getSqlFiles() {
         return new Map(this.sqlFiles);
     }
-    
+
     public async openRecentFiles() {
-    
+
         // przycisk (ikona ołówka) przy każdej pozycji na liście - pozwala zmienić nazwę pliku na dysku
         const editItemButton: vscode.QuickInputButton = {
             iconPath: new vscode.ThemeIcon('edit'),
@@ -294,11 +294,10 @@ export class RecentSqlFiles {
                     const orderNumber = index + 1;
 
                     return {
-                        // label: `${orderNumber}. ${fileName} (${connectionName})`, // To co widzi użytkownik
-                        label: `${fileName}`, // To co widzi użytkownik
-                        description: `(${connectionName}) ${orderNumber}.`,                     // Opcjonalnie: podgląd pełnej ścieżki na dole
-                        value: filePath,                     // Ukryta wartość, którą chcemy wyciągnąć
-                        connectionName: connectionName,      // nazwa połączenia (potrzebna np. przy komunikacie o usunięciu z listy)
+                        label: fileName, // nazwa pliku widoczna dla użytkownika
+                        description: `(${connectionName}) ${orderNumber}.`, // połączenie i numer pozycji
+                        value: filePath, // pełna ścieżka, po niej rozpoznajemy pozycję
+                        connectionName: connectionName, // nazwa połączenia (potrzebna np. przy komunikacie o usunięciu z listy)
                         iconPath: ConnectionColors.getInstance().getColorIconUri(connectionName), // kolorowa ikona zgodna z kolorem przypisanym do połączenia
                         buttons: [editItemButton, removeItemButton] // ikona ołówka (zmiana nazwy) i ikona kosza (usuwa tylko ją) - w tej kolejności, ołówek na lewo od kosza
                     };
@@ -414,9 +413,9 @@ export class RecentSqlFiles {
                 instance.lastSqlFile = newPath;
             }
 
-            void instance.persist();
+            instance.persist();
 
-            quickPick.items = buildQuickPickItems();
+            reloadItems();
             quickPick.show();
         };
 
@@ -500,10 +499,7 @@ export class RecentSqlFiles {
         quickPick.sortByLabel = false;
         quickPick.buttons = buildButtons();
         quickPick.canSelectMany = true; // pozwala zaznaczyć checkboxami wiele plików naraz i otworzyć je jednym Enterem
-        if (quickPick.items.length > 0) {
-            // quickPick.activeItems = [quickPick.items[0]]; // domyślnie podświetlony pierwszy element, tak jak dawniej przy pojedynczym wyborze
-            quickPick.activeItems = [];
-        }
+        quickPick.activeItems = []; // domyślnie nic nie jest podświetlone
 
         // poprzedni stan zaznaczenia (ścieżki plików) - pozwala wykryć, która pozycja faktycznie została zmieniona
         let previousSelectedValues = new Set<string>();
@@ -523,6 +519,21 @@ export class RecentSqlFiles {
             }
         });
 
+        // przebudowuje pozycje listy i synchronizuje zapamiętane zaznaczenie, bo nowe obiekty mogły wyzerować checkboxy
+        const reloadItems = () => {
+            const items = buildQuickPickItems();
+            quickPick.items = items;
+            previousSelectedValues = new Set(quickPick.selectedItems.map(item => item.value));
+            return items;
+        };
+
+        // przebudowuje pozycje oraz placeholder i przyciski (ikona lejka i gwiazdki muszą odzwierciedlać nowy stan filtra)
+        const refreshList = () => {
+            reloadItems();
+            quickPick.placeholder = buildPlaceholder();
+            quickPick.buttons = buildButtons();
+        };
+
         // obsługa kliknięcia przycisków (nowy plik / filtr połączeń / skrót do aktualnego połączenia / przycinanie listy) - rozpoznajemy przycisk po tooltipie, bo przyciski są tworzone od nowa przy każdym buildButtons()
         quickPick.onDidTriggerButton(async (button) => {
             if (button.tooltip === ADD_FILE_TOOLTIP) {
@@ -531,7 +542,7 @@ export class RecentSqlFiles {
                 } catch (error) {
                     vscode.window.showErrorMessage(`Could not create new SQL file: ${error instanceof Error ? error.message : error}`);
                     isShowingSubPicker = false;
-                    quickPick.items = buildQuickPickItems(); // bez tego lista wracała pusta
+                    reloadItems(); // bez tego lista wracała pusta
                     quickPick.show(); // po błędzie wracamy do widocznej listy, żeby użytkownik nie został z "zawieszonym" ekranem
                 }
                 return;
@@ -541,9 +552,7 @@ export class RecentSqlFiles {
                 // gwiazdka jest już aktywna - drugie kliknięcie w nią czyści filtr i pokazuje znów wszystkie połączenia
                 filterConnections = null;
                 isQuickCurrentConnectionFilter = false;
-                quickPick.items = buildQuickPickItems();
-                quickPick.placeholder = buildPlaceholder();
-                quickPick.buttons = buildButtons();
+                refreshList();
                 return;
             }
 
@@ -557,18 +566,14 @@ export class RecentSqlFiles {
                 // od razu, bez otwierania jakiegokolwiek pickera, filtrujemy do aktualnie aktywnego połączenia
                 filterConnections = new Set([currentConnectionName]);
                 isQuickCurrentConnectionFilter = true;
-                quickPick.items = buildQuickPickItems();
-                quickPick.placeholder = buildPlaceholder();
-                quickPick.buttons = buildButtons();
+                refreshList();
                 return;
             }
 
             if (button.tooltip === CLEAR_FILTER_TOOLTIP) {
                 // filtr ustawiony przez lejek jest już aktywny - to samo kliknięcie od razu go czyści, bez otwierania pickera
                 filterConnections = null;
-                quickPick.items = buildQuickPickItems();
-                quickPick.placeholder = buildPlaceholder();
-                quickPick.buttons = buildButtons();
+                refreshList();
                 return;
             }
 
@@ -609,7 +614,7 @@ export class RecentSqlFiles {
                 isShowingSubPicker = false;
 
                 if (chosenNames === undefined) {
-                    quickPick.items = buildQuickPickItems(); // bez tego lista wracała pusta po Esc
+                    reloadItems(); // bez tego lista wracała pusta po Esc
                     quickPick.show(); // anulowano wybór filtra (Esc) - przywracamy główną listę bez zmian
                     return;
                 }
@@ -618,9 +623,7 @@ export class RecentSqlFiles {
                 filterConnections = chosenNames.length > 0 ? new Set(chosenNames) : null;
                 isQuickCurrentConnectionFilter = false; // ten filtr został teraz ustawiony przez lejek, nie przez gwiazdkę
 
-                quickPick.items = buildQuickPickItems();
-                quickPick.placeholder = buildPlaceholder();
-                quickPick.buttons = buildButtons(); // odświeżamy przyciski - ikona lejka i ewentualny przycisk "x" muszą odzwierciedlać nowy stan filtra
+                refreshList();
                 // filterPick.hide() nie przywraca automatycznie głównego QuickPicka na ekranie - trzeba pokazać go ponownie ręcznie
                 quickPick.show();
                 return;
@@ -659,32 +662,28 @@ export class RecentSqlFiles {
             const entries = Array.from(instance.getSqlFiles().entries());
             const trimmedEntries = n <= 0 ? [] : entries.slice(Math.max(0, entries.length - n));
             instance.sqlFiles = new Map(trimmedEntries);
-            void instance.persist();
+            instance.persist();
 
             // odśwież listę widoczną w otwartym QuickPicku
-            quickPick.items = buildQuickPickItems();
+            reloadItems();
             quickPick.show();
             vscode.window.showInformationMessage(`Recent SQL files list trimmed - kept ${trimmedEntries.length} most recent entries`);
         });
 
-        // obsługa kliknięcia w ołówek przy pojedynczej pozycji na liście - zmienia nazwę tylko tej jednej pozycji
+        // obsługa przycisków przy pojedynczej pozycji - ołówek zmienia nazwę pliku, kosz usuwa tylko tę jedną pozycję
         quickPick.onDidTriggerItemButton(async (event) => {
-            if (event.button !== editItemButton) {
+            if (event.button === editItemButton) {
+                try {
+                    await handleRenameItem(event.item);
+                } catch (error) {
+                    vscode.window.showErrorMessage(`Could not rename file: ${error instanceof Error ? error.message : error}`);
+                    isShowingSubPicker = false;
+                    reloadItems(); // bez tego lista wracała pusta
+                    quickPick.show();
+                }
                 return;
             }
 
-            try {
-                await handleRenameItem(event.item);
-            } catch (error) {
-                vscode.window.showErrorMessage(`Could not rename file: ${error instanceof Error ? error.message : error}`);
-                isShowingSubPicker = false;
-                quickPick.items = buildQuickPickItems(); // bez tego lista wracała pusta
-                quickPick.show();
-            }
-        });
-
-        // obsługa kliknięcia w kosz przy pojedynczej pozycji na liście - usuwa tylko tę jedną pozycję
-        quickPick.onDidTriggerItemButton((event) => {
             if (event.button !== removeItemButton) {
                 return;
             }
@@ -694,11 +693,10 @@ export class RecentSqlFiles {
 
             const instance = RecentSqlFiles.getInstance();
             instance.delete(event.item.value);
-            void instance.persist();
+            instance.persist();
 
             // odśwież listę widoczną w otwartym QuickPicku (bez zamykania go)
-            const newItems = buildQuickPickItems();
-            quickPick.items = newItems;
+            const newItems = reloadItems();
 
             // ustawiamy aktywną pozycję na tym samym indeksie co usunięta (a przy ostatniej pozycji – na nowym ostatnim elemencie)
             if (newItems.length > 0) {
@@ -726,7 +724,7 @@ export class RecentSqlFiles {
             quickPick.show();
         });
 
-        // OTWARCIE WSZYSTKICH ZAZNACZONYCH PLIKÓW W EDYTORZE, w kolejności w jakiej były na liście
+        // otwarcie wszystkich zaznaczonych plików w edytorze, w kolejności zwróconej przez QuickPick
         for (const selectedItem of selectedItems) {
             const sqlFile = selectedItem.value;
 
@@ -743,7 +741,7 @@ export class RecentSqlFiles {
                 if (!fs.existsSync(sqlFile)) {
                     const instance = RecentSqlFiles.getInstance();
                     instance.delete(sqlFile);
-                    void instance.persist();
+                    instance.persist();
                     const fileName = path.basename(sqlFile);
                     vscode.window.showWarningMessage(`File "${fileName}" no longer exists and has been removed from the list of recent SQL files`);
                 } else {
@@ -752,23 +750,23 @@ export class RecentSqlFiles {
             }
         }
     }
-    
+
     public async changeConnectionName(sqlFileOverride?: string) {
         return await this.getConnectionName(true, sqlFileOverride);
     }
-    
+
     private get(sqlFile: string) {
         return this.sqlFiles.get(sqlFile);
     }
-    
+
     private set(sqlFile: string, connectionName: string) {
         return this.sqlFiles.set(sqlFile, connectionName);
     }
-    
+
     private delete(sqlFile: string) {
         return this.sqlFiles.delete(sqlFile);
     }
-    
+
     private moveToEnd(sqlFile: string, connectionName: string) {
         this.delete(sqlFile);
         this.set(sqlFile, connectionName);
