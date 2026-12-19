@@ -66,7 +66,6 @@ export class RecentSqlFiles {
     private static readonly FILE_NAME = 'recent_sql_files.json';
     
     private sqlFiles = new Map<string, string>(); // klucz *.sql, wartość nazwa połączenia
-    public static toggleActiveItem: (() => void) | undefined; // ustawiany przez otwartą listę F3, wywoływany skrótem spacji
     private lastSqlFile: string = ''; // poprawa wydajności, jeśli SQL jest uruchamiany wiele razy z tego samego pliku, nie ma przesunięcia na koniec listy w "sqlFiles"
     
     
@@ -417,8 +416,8 @@ export class RecentSqlFiles {
 
             void instance.persist();
 
-            applyItems();
-            showQuickPick();
+            quickPick.items = buildQuickPickItems();
+            quickPick.show();
         };
 
         // obsługa przycisku "+" - pyta o nazwę, tworzy pusty plik .sql, otwiera go w edytorze i pozwala od razu wybrać dla niego połączenie z DB
@@ -494,91 +493,23 @@ export class RecentSqlFiles {
         };
 
         const quickPick = vscode.window.createQuickPick<{ label: string; description: string; value: string; connectionName: string; iconPath?: vscode.Uri; buttons?: readonly vscode.QuickInputButton[] }>();
+        quickPick.items = buildQuickPickItems();
         quickPick.placeholder = buildPlaceholder();
         quickPick.ignoreFocusOut = true;
         // @ts-expect-error sortByLabel istnieje w runtime VS Code, ale nie ma go w publicznych typach - bez tego wyszukiwanie sortuje listę alfabetycznie
         quickPick.sortByLabel = false;
         quickPick.buttons = buildButtons();
         quickPick.canSelectMany = true; // pozwala zaznaczyć checkboxami wiele plików naraz i otworzyć je jednym Enterem
-
-        // zaznaczone są: pozycja aktywna (chyba że spacja zdjęła jej zaznaczenie) oraz pozycje przypięte spacją lub kliknięciem
-        const pinned = new Set<string>();
-        let activeValue: string | undefined;
-        let isActiveUnchecked = false;
-
-        const getCheckedValues = () => quickPick.items
-            .filter(item => pinned.has(item.value) || (item.value === activeValue && !isActiveUnchecked))
-            .map(item => item.value);
-
-        const syncSelection = () => {
-            const values = getCheckedValues();
-            quickPick.selectedItems = quickPick.items.filter(item => values.includes(item.value));
-        };
-
-        // podstawia świeżą listę, aktywna pozycja (domyślnie pierwsza) dostaje zaznaczony checkbox
-        function applyItems(activeIndex = 0) {
-            quickPick.items = buildQuickPickItems();
-            pinned.clear();
-            isActiveUnchecked = false;
-            const active = quickPick.items[Math.min(activeIndex, quickPick.items.length - 1)];
-            activeValue = active?.value;
-            if (active) {
-                quickPick.activeItems = [active];
-            }
-            syncSelection();
+        if (quickPick.items.length > 0) {
+            quickPick.activeItems = [quickPick.items[0]]; // domyślnie podświetlony pierwszy element, tak jak dawniej przy pojedynczym wyborze
         }
 
-        applyItems();
-
-        // przejście strzałką (lub zmiana filtra tekstowego) przenosi checkbox na nowo podświetloną pozycję
-        quickPick.onDidChangeActive((items) => {
-            if (items[0]?.value !== activeValue) {
-                isActiveUnchecked = false;
-            }
-            activeValue = items[0]?.value;
-            syncSelection();
-        });
-
-        // zmiana zaznaczenia inna niż nasza własna (np. kliknięcie myszą) - wszystko, co zaznaczone, traktujemy jako przypięte
+        // po zaznaczeniu checkboxa (klikiem lub spacją) podświetlenie samo wracało na inną pozycję - tu przenosimy je z powrotem na właśnie zaznaczoną pozycję
         quickPick.onDidChangeSelection((selectedItems) => {
-            const values = selectedItems.map(item => item.value);
-            const expected = getCheckedValues();
-            if (values.length === expected.length && values.every(value => expected.includes(value))) {
-                return; // echo własnej zmiany
-            }
-            pinned.clear();
-            values.forEach(value => pinned.add(value));
-            isActiveUnchecked = !!activeValue && !values.includes(activeValue);
-
-            // po kliknięciu checkboxa podświetlenie samo wracało na inną pozycję - przenosimy je na ostatnio zaznaczoną
             if (selectedItems.length > 0) {
-                quickPick.activeItems = [selectedItems[selectedItems.length - 1]];
+                quickPick.activeItems = [selectedItems[selectedItems.length - 1]]; // ostatnio zaznaczona pozycja, gdy zaznaczono kilka naraz
             }
         });
-
-        // skrót spacji (package.json) działa tylko przy widocznej liście i pustym filtrze - przy wpisywaniu nazwy spacja działa normalnie
-        const setSpaceContext = (isEnabled: boolean) => {
-            void vscode.commands.executeCommand('setContext', 'db-client.recentFilesSpaceToggle', isEnabled);
-        };
-        quickPick.onDidChangeValue((value) => setSpaceContext(value === ''));
-
-        // każde pokazanie głównej listy (też po pickerze podrzędnym) włącza skrót spacji
-        function showQuickPick() {
-            quickPick.show();
-            setSpaceContext(quickPick.value === '');
-        }
-
-        // spacja: pozycja aktywna zaznaczona automatycznie zostaje przypięta, przypięta zostaje odznaczona, odznaczona znowu zaznaczona
-        RecentSqlFiles.toggleActiveItem = () => {
-            if (!activeValue) {
-                return;
-            }
-            isActiveUnchecked = pinned.delete(activeValue);
-            if (!isActiveUnchecked) {
-                pinned.add(activeValue);
-            }
-            syncSelection();
-        };
 
         // obsługa kliknięcia przycisków (nowy plik / filtr połączeń / skrót do aktualnego połączenia / przycinanie listy) - rozpoznajemy przycisk po tooltipie, bo przyciski są tworzone od nowa przy każdym buildButtons()
         quickPick.onDidTriggerButton(async (button) => {
@@ -588,8 +519,8 @@ export class RecentSqlFiles {
                 } catch (error) {
                     vscode.window.showErrorMessage(`Could not create new SQL file: ${error instanceof Error ? error.message : error}`);
                     isShowingSubPicker = false;
-                    applyItems(); // bez tego lista wracała pusta
-                    showQuickPick(); // po błędzie wracamy do widocznej listy, żeby użytkownik nie został z "zawieszonym" ekranem
+                    quickPick.items = buildQuickPickItems(); // bez tego lista wracała pusta
+                    quickPick.show(); // po błędzie wracamy do widocznej listy, żeby użytkownik nie został z "zawieszonym" ekranem
                 }
                 return;
             }
@@ -598,7 +529,7 @@ export class RecentSqlFiles {
                 // gwiazdka jest już aktywna - drugie kliknięcie w nią czyści filtr i pokazuje znów wszystkie połączenia
                 filterConnections = null;
                 isQuickCurrentConnectionFilter = false;
-                applyItems();
+                quickPick.items = buildQuickPickItems();
                 quickPick.placeholder = buildPlaceholder();
                 quickPick.buttons = buildButtons();
                 return;
@@ -614,7 +545,7 @@ export class RecentSqlFiles {
                 // od razu, bez otwierania jakiegokolwiek pickera, filtrujemy do aktualnie aktywnego połączenia
                 filterConnections = new Set([currentConnectionName]);
                 isQuickCurrentConnectionFilter = true;
-                applyItems();
+                quickPick.items = buildQuickPickItems();
                 quickPick.placeholder = buildPlaceholder();
                 quickPick.buttons = buildButtons();
                 return;
@@ -623,7 +554,7 @@ export class RecentSqlFiles {
             if (button.tooltip === CLEAR_FILTER_TOOLTIP) {
                 // filtr ustawiony przez lejek jest już aktywny - to samo kliknięcie od razu go czyści, bez otwierania pickera
                 filterConnections = null;
-                applyItems();
+                quickPick.items = buildQuickPickItems();
                 quickPick.placeholder = buildPlaceholder();
                 quickPick.buttons = buildButtons();
                 return;
@@ -666,8 +597,8 @@ export class RecentSqlFiles {
                 isShowingSubPicker = false;
 
                 if (chosenNames === undefined) {
-                    applyItems(); // bez tego lista wracała pusta po Esc
-                    showQuickPick(); // anulowano wybór filtra (Esc) - przywracamy główną listę bez zmian
+                    quickPick.items = buildQuickPickItems(); // bez tego lista wracała pusta po Esc
+                    quickPick.show(); // anulowano wybór filtra (Esc) - przywracamy główną listę bez zmian
                     return;
                 }
 
@@ -675,11 +606,11 @@ export class RecentSqlFiles {
                 filterConnections = chosenNames.length > 0 ? new Set(chosenNames) : null;
                 isQuickCurrentConnectionFilter = false; // ten filtr został teraz ustawiony przez lejek, nie przez gwiazdkę
 
-                applyItems();
+                quickPick.items = buildQuickPickItems();
                 quickPick.placeholder = buildPlaceholder();
                 quickPick.buttons = buildButtons(); // odświeżamy przyciski - ikona lejka i ewentualny przycisk "x" muszą odzwierciedlać nowy stan filtra
                 // filterPick.hide() nie przywraca automatycznie głównego QuickPicka na ekranie - trzeba pokazać go ponownie ręcznie
-                showQuickPick();
+                quickPick.show();
                 return;
             }
 
@@ -719,8 +650,8 @@ export class RecentSqlFiles {
             void instance.persist();
 
             // odśwież listę widoczną w otwartym QuickPicku
-            applyItems();
-            showQuickPick();
+            quickPick.items = buildQuickPickItems();
+            quickPick.show();
             vscode.window.showInformationMessage(`Recent SQL files list trimmed - kept ${trimmedEntries.length} most recent entries`);
         });
 
@@ -735,8 +666,8 @@ export class RecentSqlFiles {
             } catch (error) {
                 vscode.window.showErrorMessage(`Could not rename file: ${error instanceof Error ? error.message : error}`);
                 isShowingSubPicker = false;
-                applyItems(); // bez tego lista wracała pusta
-                showQuickPick();
+                quickPick.items = buildQuickPickItems(); // bez tego lista wracała pusta
+                quickPick.show();
             }
         });
 
@@ -754,8 +685,14 @@ export class RecentSqlFiles {
             void instance.persist();
 
             // odśwież listę widoczną w otwartym QuickPicku (bez zamykania go)
-            // aktywna pozycja na tym samym indeksie co usunięta (a przy ostatniej - na nowym ostatnim elemencie)
-            applyItems(removedIndex);
+            const newItems = buildQuickPickItems();
+            quickPick.items = newItems;
+
+            // ustawiamy aktywną pozycję na tym samym indeksie co usunięta (a przy ostatniej pozycji – na nowym ostatnim elemencie)
+            if (newItems.length > 0) {
+                const newActiveIndex = Math.min(removedIndex, newItems.length - 1);
+                quickPick.activeItems = [newItems[newActiveIndex]];
+            }
         });
 
         // wyświetlenie menu użytkownikowi - teraz zwracamy całą tablicę zaznaczonych elementów, nie tylko pierwszy
@@ -767,7 +704,6 @@ export class RecentSqlFiles {
                 quickPick.hide();
             });
             quickPick.onDidHide(() => {
-                setSpaceContext(false); // lista niewidoczna - spacja wraca do normalnego działania
                 // jeśli chowanie jest tylko tymczasowe (bo otwarty jest filtr lub input przycinania na wierzchu), to nie jest to anulowanie przez użytkownika
                 if (isShowingSubPicker) {
                     return;
@@ -775,7 +711,7 @@ export class RecentSqlFiles {
                 res([]);
                 quickPick.dispose();
             });
-            showQuickPick();
+            quickPick.show();
         });
 
         // OTWARCIE WSZYSTKICH ZAZNACZONYCH PLIKÓW W EDYTORZE, w kolejności w jakiej były na liście

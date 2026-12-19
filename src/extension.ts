@@ -82,7 +82,6 @@ export async function activate(context: vscode.ExtensionContext) {
     const openRecentFiles = vscode.commands.registerCommand('db-client.openRecentFiles', async () => {
         await openRecentFilesCommand();
     });
-    const toggleRecentFileSelection = vscode.commands.registerCommand('db-client.toggleRecentFileSelection', () => RecentSqlFiles.toggleActiveItem?.());
     const runSqlWholeFile = vscode.commands.registerCommand('db-client.runSqlWholeFile', async () => {
         await runSqlWholeFileCommand();
     });
@@ -93,7 +92,7 @@ export async function activate(context: vscode.ExtensionContext) {
     const reloadConnections = vscode.commands.registerCommand('db-client.reloadConnections', reloadConnectionsCommand);
     const testConnection = vscode.commands.registerCommand('db-client.testConnection', testConnectionCommand);
     context.subscriptions.push(
-        runSQL, openRecentFiles, toggleRecentFileSelection, runSqlWholeFile, formatSQL,
+        runSQL, openRecentFiles, runSqlWholeFile, formatSQL,
         createConfigDir, reloadConnections, testConnection
     );
 
