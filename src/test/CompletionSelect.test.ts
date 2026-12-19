@@ -2071,14 +2071,13 @@ suite('TableCompletionProvider — HAVING', () => {
 
     // ── LIMIT nie podpowiada ──────────────────────────────────────────────────
 
-    test('LIMIT: suggests only numeric values', async () => {
+    test('LIMIT: suggests only 1000000', async () => {
         const sql = 'SELECT aaa FROM client HAVING x > 0 LIMIT ';
         const items = await getCompletions(sql, sql.length);
         const labels = items.map(labelOf);
-        assert.ok(labels.includes('1'),   'missing value 1 in LIMIT');
-        assert.ok(labels.includes('10'),  'missing value 10 in LIMIT');
-        assert.ok(labels.includes('100'), 'missing value 100 in LIMIT');
+        assert.ok(labels.includes('1000000'), 'missing value 1000000 in LIMIT');
         assert.ok(!labels.includes('aaa'), '"aaa" should not appear in LIMIT');
+        assert.deepStrictEqual(labels, ['1000000'], 'LIMIT should suggest only 1000000');
     });
 });
 
