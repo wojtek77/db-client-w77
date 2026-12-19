@@ -143,6 +143,11 @@
         "command": "db-client.formatSQL",
         "key": "ctrl+shift+f",
         "when": "editorTextFocus && !editorReadonly && resourceExtname == '.sql' && editorHasSelection"
+      },
+      {
+        "command": "db-client.toggleRecentFileSelection",
+        "key": "space",
+        "when": "db-client.recentFilesSpaceToggle"
       }
     ],
     "configuration": {
