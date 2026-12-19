@@ -501,7 +501,8 @@ export class RecentSqlFiles {
         quickPick.buttons = buildButtons();
         quickPick.canSelectMany = true; // pozwala zaznaczyć checkboxami wiele plików naraz i otworzyć je jednym Enterem
         if (quickPick.items.length > 0) {
-            quickPick.activeItems = [quickPick.items[0]]; // domyślnie podświetlony pierwszy element, tak jak dawniej przy pojedynczym wyborze
+            // quickPick.activeItems = [quickPick.items[0]]; // domyślnie podświetlony pierwszy element, tak jak dawniej przy pojedynczym wyborze
+            quickPick.activeItems = [];
         }
 
         // po zaznaczeniu checkboxa (klikiem lub spacją) podświetlenie samo wracało na inną pozycję - tu przenosimy je z powrotem na właśnie zaznaczoną pozycję
