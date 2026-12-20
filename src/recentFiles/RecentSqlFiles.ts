@@ -710,6 +710,10 @@ export class RecentSqlFiles {
             quickPick.onDidAccept(() => {
                 // jeśli nic nie zaznaczono checkboxem, otwieramy po prostu podświetloną (aktywną) pozycję - jak w trybie pojedynczego wyboru
                 const items = quickPick.selectedItems.length > 0 ? quickPick.selectedItems : quickPick.activeItems;
+                // walidator - nic do otwarcia (np. pusta lista), więc Enter jest ignorowany a lista zostaje otwarta
+                if (items.length === 0) {
+                    return;
+                }
                 res(items);
                 quickPick.hide();
             });
