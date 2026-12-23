@@ -1,5 +1,5 @@
 import * as assert from 'assert';
-import { buildCsv, buildTxt } from '../panel/resultsExport.js';
+import { buildCsv, buildTxt, formatFileTimestamp } from '../panel/resultsExport.js';
 
 suite('buildCsv', () => {
     test('nagłówek + wiersze, proste wartości bez escapowania', () => {
@@ -53,5 +53,12 @@ suite('buildTxt', () => {
     test('brak wierszy -> tylko nagłówek i "Row count: 0"', () => {
         const txt = buildTxt(['id'], []);
         assert.ok(txt.includes('Row count: 0'));
+    });
+});
+
+suite('formatFileTimestamp', () => {
+    test('uses local time and pads with zeros', () => {
+        // konstruktor z liczbami tworzy datę lokalną, więc test nie zależy od strefy czasowej
+        assert.strictEqual(formatFileTimestamp(new Date(2026, 0, 2, 3, 4, 5)), '2026-01-02_03-04-05');
     });
 });

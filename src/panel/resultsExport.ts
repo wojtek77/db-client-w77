@@ -60,6 +60,14 @@ export function buildTxt(headers: string[], rows: any[][]): string {
     return parts.join('\n') + '\n';
 }
 
+// znacznik czasu do nazwy pliku w czasie lokalnym komputera (toISOString() zwraca UTC)
+export function formatFileTimestamp(date: Date): string {
+    const pad = (n: number) => String(n).padStart(2, '0');
+    const day = `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
+    const time = `${pad(date.getHours())}-${pad(date.getMinutes())}-${pad(date.getSeconds())}`;
+    return `${day}_${time}`;
+}
+
 function getLastExportPath(context: vscode.ExtensionContext | undefined, extension: string): string | undefined {
     return context?.globalState.get<string>(`lastExportPath_${extension}`);
 }
@@ -76,7 +84,7 @@ async function saveTextWithRememberedPath(
     filterLabel: string,
     fileNamePrefix: string
 ): Promise<vscode.Uri | undefined> {
-    const timestamp = new Date().toISOString().slice(0, 19).replace(/:/g, '-');
+    const timestamp = formatFileTimestamp(new Date());
     const fileName = `${fileNamePrefix}_${timestamp}.${extension}`;
 
     const lastPath = getLastExportPath(context, extension);
